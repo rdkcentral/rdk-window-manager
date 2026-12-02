@@ -35,6 +35,9 @@
 #include <map>
 #include <ctime>
 #include <mutex>
+#include <cstdlib>
+#include <limits>
+#include <memory>
 #include <sys/types.h>
 #include <sys/ipc.h>
 #include <sys/shm.h>
@@ -2382,11 +2385,63 @@ namespace RdkWindowManager
 
     bool CompositorController::screenShot(uint8_t* &data, uint32_t &size)
     {
-        uint32_t width, height;
+        data = nullptr;
+        size = 0;
+        uint32_t width = 0, height = 0;
         RdkWindowManager::EssosInstance::instance()->resolution(width, height);
-        size = 4 * width * height;
-        data = (uint8_t *)malloc(size);
-        glReadPixels(0, 0, width, height, GL_RGBA, GL_UNSIGNED_BYTE, data);
+        const uint64_t rowBytes = static_cast<uint64_t>(width) * 4;
+        if (width == 0 || height == 0 ||
+            width > static_cast<uint32_t>(std::numeric_limits<GLsizei>::max()) ||
+            height > static_cast<uint32_t>(std::numeric_limits<GLsizei>::max()) ||
+            rowBytes > std::numeric_limits<uint32_t>::max() / height ||
+            rowBytes > std::numeric_limits<size_t>::max() / height)
+        {
+            Logger::log(LogLevel::Error, "invalid screenshot dimensions %u x %u", width, height);
+            return false;
+        }
+
+        // Do not report a successful capture with an existing GL error.
+        GLenum error = glGetError();
+        if (error != GL_NO_ERROR)
+        {
+            Logger::log(LogLevel::Error, "screenshot aborted: pending GL error 0x%x", error);
+            return false;
+        }
+
+        GLint packAlignment = 4;
+        glGetIntegerv(GL_PACK_ALIGNMENT, &packAlignment);
+        error = glGetError();
+        if (error != GL_NO_ERROR)
+        {
+            Logger::log(LogLevel::Error, "screenshot pack alignment query failed: 0x%x", error);
+            return false;
+        }
+        // Preserve GL state and reject row padding that would exceed the RGBA buffer.
+        if (packAlignment <= 0 || rowBytes % static_cast<uint32_t>(packAlignment) != 0)
+        {
+            Logger::log(LogLevel::Error, "unsupported screenshot pack alignment %d", packAlignment);
+            return false;
+        }
+
+        const size_t bufferSize = static_cast<size_t>(rowBytes * height);
+        std::unique_ptr<uint8_t, decltype(&std::free)> buffer(
+            static_cast<uint8_t*>(std::malloc(bufferSize)), &std::free);
+        if (!buffer)
+        {
+            Logger::log(LogLevel::Error, "screenshot allocation failed: %zu bytes", bufferSize);
+            return false;
+        }
+
+        glReadPixels(0, 0, width, height, GL_RGBA, GL_UNSIGNED_BYTE, buffer.get());
+        error = glGetError();
+        if (error != GL_NO_ERROR)
+        {
+            Logger::log(LogLevel::Error, "screenshot readback failed: 0x%x", error);
+            return false;
+        }
+
+        size = static_cast<uint32_t>(bufferSize);
+        data = buffer.release();
         return true;
     }
 

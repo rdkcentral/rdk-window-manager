@@ -345,6 +345,20 @@ static bool getLogLevel(std::string& level);
 static bool screenShot(uint8_t*& data, uint32_t& size);
 ```
 
+Call on the thread with the capture GL context current. `data` and `size` are
+output parameters; do not pass the sole reference to an outstanding allocation.
+On success, `data` contains malloc-allocated RGBA pixels and the caller must
+`free(data)` after the last consumer finishes, including on subsequent encoding
+or notification failures. Prefer immediately adopting the returned pointer into
+a `std::unique_ptr<uint8_t, decltype(&std::free)>` with `&std::free` as deleter.
+On failure, `data` is null and `size` is zero; internal allocations are released.
+Invalid dimensions, allocation failures, GL errors, and pack alignment requiring
+row padding are logged and rejected.
+
+This protects capture error paths, not buffers retained by the caller after a
+successful capture. The Thunder wrapper must enforce ownership through encoding
+and event delivery.
+
 ### AV Blocking (ERM)
 
 ```cpp
