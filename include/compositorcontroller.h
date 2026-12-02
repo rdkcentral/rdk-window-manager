@@ -129,6 +129,8 @@ namespace RdkWindowManager
             static bool getVirtualDisplayEnabled(const std::string& client, bool &enabled);
             static bool getLastKeyPress(uint32_t &keyCode, uint32_t &modifiers, uint64_t &timestampInSeconds);
             static bool ignoreKeyInputs(bool ignore);
+            // Output-only data: caller must free a successful capture before reusing it.
+            // On failure, data is nullptr and size is zero. Requires the capture GL context.
             static bool screenShot(uint8_t* &data, uint32_t &size);
             static bool enableInputEvents(const std::string& client, bool enable);
             static bool showCursor();
