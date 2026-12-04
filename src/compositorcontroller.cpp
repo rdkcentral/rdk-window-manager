@@ -35,6 +35,7 @@
 #include <map>
 #include <ctime>
 #include <mutex>
+#include <limits>
 #include <sys/types.h>
 #include <sys/ipc.h>
 #include <sys/shm.h>
@@ -2393,12 +2394,29 @@ namespace RdkWindowManager
         return ret;
     }
 
-    bool CompositorController::screenShot(uint8_t* &data, uint32_t &size)
+    bool CompositorController::screenShot(uint8_t* &data, uint64_t &size)
     {
-        uint32_t width, height;
+        data = nullptr;
+        size = 0;
+        uint32_t width = 0;
+        uint32_t height = 0;
         RdkWindowManager::EssosInstance::instance()->resolution(width, height);
-        size = 4 * width * height;
-        data = (uint8_t *)malloc(size);
+
+        const uint64_t rowBytes = static_cast<uint64_t>(width) * 4;
+        if ((width == 0) || (height == 0) ||
+            (rowBytes > std::numeric_limits<uint64_t>::max() / height) ||
+            (rowBytes > static_cast<uint64_t>(std::numeric_limits<size_t>::max()) / height))
+        {
+            return false;
+        }
+
+        size = rowBytes * height;
+        data = static_cast<uint8_t*>(malloc(static_cast<size_t>(size)));
+        if (data == nullptr)
+        {
+            size = 0;
+            return false;
+        }
         glReadPixels(0, 0, width, height, GL_RGBA, GL_UNSIGNED_BYTE, data);
         return true;
     }
