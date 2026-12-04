@@ -129,7 +129,7 @@ namespace RdkWindowManager
             static bool getVirtualDisplayEnabled(const std::string& client, bool &enabled);
             static bool getLastKeyPress(uint32_t &keyCode, uint32_t &modifiers, uint64_t &timestampInSeconds);
             static bool ignoreKeyInputs(bool ignore);
-            static bool screenShot(uint8_t* &data, uint32_t &size);
+            static bool screenShot(uint8_t* &data, uint64_t &size);
             static bool enableInputEvents(const std::string& client, bool enable);
             static bool showCursor();
             static bool hideCursor();
