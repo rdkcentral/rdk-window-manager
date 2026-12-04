@@ -2396,27 +2396,10 @@ namespace RdkWindowManager
 
     bool CompositorController::screenShot(uint8_t* &data, uint64_t &size)
     {
-        data = nullptr;
-        size = 0;
-        uint32_t width = 0;
-        uint32_t height = 0;
+        uint32_t width, height;
         RdkWindowManager::EssosInstance::instance()->resolution(width, height);
-
-        const uint64_t rowBytes = static_cast<uint64_t>(width) * 4;
-        if ((width == 0) || (height == 0) ||
-            (rowBytes > std::numeric_limits<uint64_t>::max() / height) ||
-            (rowBytes > static_cast<uint64_t>(std::numeric_limits<size_t>::max()) / height))
-        {
-            return false;
-        }
-
-        size = rowBytes * height;
-        data = static_cast<uint8_t*>(malloc(static_cast<size_t>(size)));
-        if (data == nullptr)
-        {
-            size = 0;
-            return false;
-        }
+        size = 4 * width * height;
+        data = (uint8_t *)malloc(size);
         glReadPixels(0, 0, width, height, GL_RGBA, GL_UNSIGNED_BYTE, data);
         return true;
     }
