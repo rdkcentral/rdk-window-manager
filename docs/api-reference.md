@@ -342,7 +342,7 @@ static bool getLogLevel(std::string& level);
 ### Screenshot
 
 ```cpp
-static bool screenShot(uint8_t*& data, uint32_t& size);
+static bool screenShot(uint8_t*& data, uint64_t& size);
 ```
 
 ### AV Blocking (ERM)

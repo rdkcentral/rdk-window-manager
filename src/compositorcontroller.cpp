@@ -35,6 +35,7 @@
 #include <map>
 #include <ctime>
 #include <mutex>
+#include <limits>
 #include <sys/types.h>
 #include <sys/ipc.h>
 #include <sys/shm.h>
@@ -2406,7 +2407,7 @@ namespace RdkWindowManager
         return ret;
     }
 
-    bool CompositorController::screenShot(uint8_t* &data, uint32_t &size)
+    bool CompositorController::screenShot(uint8_t* &data, uint64_t &size)
     {
         uint32_t width, height;
         RdkWindowManager::EssosInstance::instance()->resolution(width, height);
