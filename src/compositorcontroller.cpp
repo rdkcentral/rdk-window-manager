@@ -35,6 +35,7 @@
 #include <map>
 #include <ctime>
 #include <mutex>
+#include <limits>
 #include <sys/types.h>
 #include <sys/ipc.h>
 #include <sys/shm.h>
@@ -129,6 +130,17 @@ namespace RdkWindowManager
     CompositorList gDeletedCompositors;
     std::map<std::string, std::string> gClientAliasMap;
     std::mutex gClientAliasMapMutex;
+
+    // Guards shared focus/notification tracking state (gFocusedCompositor,
+    // gPendingKeyUpListeners, gNotificationClient, gNotificationSurfaceId,
+    // gPreviousActiveClient, gPreviousFocusedCompositor) accessed from
+    // setFocus, setFireboltSurfaceVisibility, fireboltSurfaceDestroy, kill,
+    // createDisplay, getFocused, the key/pointer event handlers, and the
+    // key-intercept/listener removal paths, which can be invoked concurrently
+    // from different client threads. Recursive so that internal helpers
+    // (e.g. bubbleKey/interceptKey called from onKeyPress/onKeyRelease) can
+    // safely be locked directly without worrying about re-entrancy.
+    std::recursive_mutex gFireboltSurfaceMutex;
 
     static std::map<uint32_t, std::vector<KeyInterceptInfo>> gKeyInterceptInfoMap;
     std::map<std::string, bool> gKeyInterceptedMap;
@@ -681,6 +693,7 @@ namespace RdkWindowManager
 
     bool CompositorController::getFocused(std::string& client)
     {
+        std::lock_guard<std::recursive_mutex> lock(gFireboltSurfaceMutex);
         client = "";
         if (gFocusedCompositor.compositor)
         {
@@ -691,6 +704,7 @@ namespace RdkWindowManager
 
     bool CompositorController::setFocus(const std::string& client)
     {
+        std::lock_guard<std::recursive_mutex> lock(gFireboltSurfaceMutex);
         CompositorListIterator it;
         if (getCompositorInfo(client, it))
         {
@@ -1166,6 +1180,19 @@ namespace RdkWindowManager
         const std::string standardizedClientId = standardizeName(clientId);
         {
             std::lock_guard<std::mutex> lock(gClientAliasMapMutex);
+            // A relaunched app gets a new display while the old one may be retained
+            // (display kill on disconnect disabled); the newest instance must own the alias.
+            for (auto entry = gClientAliasMap.begin(); entry != gClientAliasMap.end();)
+            {
+                if ((entry->second == alias) && (entry->first != standardizedClientId))
+                {
+                    entry = gClientAliasMap.erase(entry);
+                }
+                else
+                {
+                    ++entry;
+                }
+            }
             gClientAliasMap[standardizedClientId] = alias;
         }
 
@@ -2380,7 +2407,7 @@ namespace RdkWindowManager
         return ret;
     }
 
-    bool CompositorController::screenShot(uint8_t* &data, uint32_t &size)
+    bool CompositorController::screenShot(uint8_t* &data, uint64_t &size)
     {
         uint32_t width, height;
         RdkWindowManager::EssosInstance::instance()->resolution(width, height);
@@ -2672,6 +2699,7 @@ namespace RdkWindowManager
 
     bool CompositorController::setFireboltSurfaceVisibility(const std::string& client, int surfaceId, bool visible)
     {
+        std::lock_guard<std::recursive_mutex> lock(gFireboltSurfaceMutex);
         CompositorListIterator it;
         if (getCompositorInfo(client, it))
         {
@@ -2769,6 +2797,7 @@ namespace RdkWindowManager
 
     bool CompositorController::fireboltSurfaceDestroy(const std::string& client, int surfaceId)
     {
+        std::lock_guard<std::recursive_mutex> lock(gFireboltSurfaceMutex);
         CompositorListIterator it;
         if (getCompositorInfo(client, it))
         {
@@ -2789,7 +2818,16 @@ namespace RdkWindowManager
 
                     if (!gPreviousActiveClient.empty())
                     {
+                        const bool isSameClient = (gFocusedCompositor.compositor == gPreviousFocusedCompositor.compositor);
+                        if (gFocusedCompositor.compositor && !isSameClient)
+                        {
+                            gFocusedCompositor.compositor->setFocused(false);
+                        }
                         gFocusedCompositor = gPreviousFocusedCompositor;
+                        if (gFocusedCompositor.compositor && !isSameClient)
+                        {
+                            gFocusedCompositor.compositor->setFocused(true);
+                        }
                         Logger::log(LogLevel::Information,
                                     "fireboltSurfaceDestroy: restored previous focused client '%s' via direct gFocusedCompositor assignment",
                                     gFocusedCompositor.name.c_str());
@@ -2836,6 +2874,8 @@ namespace RdkWindowManager
         if (getCompositorInfo(client, it))
         {
             bool result =it->compositor->enableDisplayRender(enable);
+            Logger::log(LogLevel::Information, "Display render %s for client %s",
+                enable ? "enabled" : "disabled", client.c_str());
             if (enable && it->isSuspended) //resuming from suspended
             {
                 //resetting Display size to original
