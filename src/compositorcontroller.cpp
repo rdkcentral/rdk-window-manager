@@ -1811,6 +1811,23 @@ namespace RdkWindowManager
             }
         }
 
+        // now draw topmost compositors on top of everything; kOverlayZOrderThreshold no longer matters
+        for (auto reverseIterator = gTopmostCompositorList.rbegin(); reverseIterator != gTopmostCompositorList.rend(); reverseIterator++)
+        {
+            bool needsHolePunch = false;
+            RdkWindowManagerRect rect;
+            reverseIterator->compositor->draw(needsHolePunch, rect, false);
+        }
+
+        for (auto reverseIterator = gTopmostCompositorList.rbegin(); reverseIterator != gTopmostCompositorList.rend(); reverseIterator++)
+        {
+            if (reverseIterator->compositor->hasOverlays())
+            {
+                bool needsHolePunch = false;
+                RdkWindowManagerRect rect;
+                reverseIterator->compositor->draw(needsHolePunch, rect, true);
+            }
+        }
 
         if (gCursor)
         {
