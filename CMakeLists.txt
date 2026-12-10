@@ -18,12 +18,15 @@
 cmake_minimum_required(VERSION 3.5)
 project(window_manager)
 set(CMAKE_CXX_STANDARD 14)
+list(APPEND CMAKE_MODULE_PATH "${CMAKE_SOURCE_DIR}/CMake/")
+
+find_package(Essos REQUIRED)
+find_package(WesterosCompositor REQUIRED)
 
 if (RDK_WINDOW_MANAGER_VNC_SERVER)
 # Add the top level directory as an include path for all modules
 set( CMAKE_VERBOSE_MAKEFILE on )
 message("CMAKE_SOURCE_DIR=${CMAKE_SOURCE_DIR}")
-list(APPEND CMAKE_MODULE_PATH "${CMAKE_SOURCE_DIR}/CMake/")
 message("CMAKE_MODULE_PATH=${CMAKE_MODULE_PATH}")
 
 find_package( GLIB REQUIRED gobject gio gio-unix )
@@ -78,7 +81,7 @@ set(RDK_WINDOW_MANAGER_SOURCES
 set(LIB_PATH "$ENV{LIB_PATH}")
 link_directories(${LIB_PATH})
 
-set(RDK_WINDOW_MANAGER_LINK_LIBRARIES -lz -lessos -lEGL -lGLESv2 -lwayland-client -lwesteros_compositor -lpthread -ljpeg -lpng16 -lwayland-egl)
+set(RDK_WINDOW_MANAGER_LINK_LIBRARIES -lz Essos::Essos -lEGL -lGLESv2 -lwayland-client WesterosCompositor::WesterosCompositor -lpthread -ljpeg -lpng16 -lwayland-egl)
 include_directories(${INCLUDE_HEADER_DIR})
 
 include_directories(AFTER ${CMAKE_CURRENT_SOURCE_DIR} ${CMAKE_CURRENT_SOURCE_DIR}/include)
