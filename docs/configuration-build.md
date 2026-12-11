@@ -61,11 +61,22 @@ cmake .. \
 | `RDK_WINDOW_MANAGER_BUILD_APP` | ON | Build the main executable |
 | `RDK_WINDOW_MANAGER_BUILD_KEY_METADATA` | OFF | Enable key metadata support |
 | `RDK_WINDOW_MANAGER_BUILD_HIDDEN_SUPPORT` | OFF | Enable hidden surface support |
+| `RDK_WINDOW_MANAGER_BUILD_HIDDEN_COMPOSITION` | OFF | Service hidden displays without rendering |
 | `RDK_WINDOW_MANAGER_BUILD_FORCE_1080` | ON | Force 1080p/720p resolution control |
 | `RDK_WINDOW_MANAGER_BUILD_FORCE_ANIMATE` | OFF | Force animation mode |
 | `RDK_WINDOW_MANAGER_BUILD_EXTERNAL_APPLICATION_SURFACE_COMPOSITION` | ON | External surface composition |
 | `RDK_WINDOW_MANAGER_BUILD_KEYBUBBING_TOP_MODE` | ON | Key bubbling to topmost |
 | `RDK_WINDOW_MANAGER_BUILD_ENABLE_KEYREPEATS` | OFF | Enable key repeat by default |
+
+With `RDK_WINDOW_MANAGER_BUILD_HIDDEN_SUPPORT=OFF` and
+`RDK_WINDOW_MANAGER_BUILD_HIDDEN_COMPOSITION=ON`, a hidden display receives an
+embedded-composition tick with `WstHints_hidden`. The latter option defines
+`RDK_WINDOW_MANAGER_ENABLE_HIDDEN_COMPOSITION`. This services pending client
+buffers without rendering the hidden scene or changing its visibility. Hole-punch
+outputs from this tick are discarded, and the separate overlay pass is unchanged.
+An explicitly disabled renderer is not serviced.
+With both options OFF, hidden displays retain the original early-return behavior.
+Enabling hidden support continues to use its existing composition path.
 
 #### Extension Options
 
