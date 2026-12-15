@@ -47,7 +47,7 @@ namespace RdkWindowManager
         }
     }
 
-    RdkCompositor::RdkCompositor() : mDisplayName(), mWstContext(NULL), 
+    RdkCompositor::RdkCompositor() : mDisplayName(), mClientName(), mWstContext(NULL),
         mWidth(1920), mHeight(1080), mLogicalWidth(1920), mLogicalHeight(1080),
         mPositionX(0), mPositionY(0), mMatrix(), mOpacity(1.0),
         mVisible(true), mAnimating(false), mHolePunch(true), mScaleX(1.0), mScaleY(1.0), mInputListenerTags(RDK_WINDOW_MANAGER_INITIAL_INPUT_LISTENER_TAG), mInputLock(), mInputListeners(),
@@ -1301,6 +1301,11 @@ namespace RdkWindowManager
         }
     }
 
+    void RdkCompositor::setClientName(const std::string& clientName)
+    {
+        mClientName = clientName;
+    }
+
     void RdkCompositor::setFocused(bool focused)
     {
         /* Send onFocus event if new is true and old was false,
@@ -1310,12 +1315,12 @@ namespace RdkWindowManager
             if (focused)
             {
                 Logger::log(LogLevel::Information, "sending onFocus event");
-                CompositorController::onEvent(this, RDK_WINDOW_MANAGER_EVENT_APPLICATION_FOCUS);
+                CompositorController::onEvent(this, RDK_WINDOW_MANAGER_EVENT_APPLICATION_FOCUS, mClientName);
             }
             else
             {
                 Logger::log(LogLevel::Information, "sending onBlur event");
-                CompositorController::onEvent(this, RDK_WINDOW_MANAGER_EVENT_APPLICATION_BLUR);
+                CompositorController::onEvent(this, RDK_WINDOW_MANAGER_EVENT_APPLICATION_BLUR, mClientName);
             }
         }
         mFocused = focused;

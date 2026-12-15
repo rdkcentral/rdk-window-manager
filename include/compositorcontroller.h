@@ -102,7 +102,7 @@ namespace RdkWindowManager
                 bool virtualDisplayEnabled=false, uint32_t virtualWidth=0, uint32_t virtualHeight=0, bool topmost = false, bool focus = false , int32_t ownerId = 0, int32_t groupId = 0, const std::string& capabilities = std::string());
             static bool addListener(const std::string& client, std::shared_ptr<RdkWindowManagerEventListener> listener);
             static bool removeListener(const std::string& client, std::shared_ptr<RdkWindowManagerEventListener> listener);
-            static bool onEvent(RdkCompositor* eventCompositor, const std::string& eventName);
+            static bool onEvent(RdkCompositor* eventCompositor, const std::string& eventName, const std::string& clientName = std::string());
             static bool addFireboltExtensionListener(const std::string& client, std::shared_ptr<FireboltExtensionEventListener> listener);
             static bool removeFireboltExtensionListener(const std::string& client, std::shared_ptr<FireboltExtensionEventListener> listener);
             static bool onFireboltExtensionEvent(RdkCompositor* eventCompositor, const std::string& eventName);
