@@ -34,6 +34,7 @@
 #include <sstream>
 #include <map>
 #include <ctime>
+#include <atomic>
 #include <mutex>
 #include <limits>
 #include <sys/types.h>
@@ -131,6 +132,7 @@ namespace RdkWindowManager
     std::map<std::string, std::string> gClientAliasMap;
     std::mutex gClientAliasMapMutex;
     std::recursive_mutex gFocusZorderMutex;
+    std::atomic<bool> gDrawInProgress{false};
 
     // Guards shared focus/notification tracking state (gFocusedCompositor,
     // gPendingKeyUpListeners, gNotificationClient, gNotificationSurfaceId,
@@ -1751,6 +1753,8 @@ namespace RdkWindowManager
 
     bool CompositorController::draw()
     {
+        gDrawInProgress.store(true, std::memory_order_release);
+
         //first render deleted compositors to ensure there is no memory leak
         //mfnote: todo - come back and revisit this approach to prevent a memory leak
 
@@ -1861,6 +1865,7 @@ namespace RdkWindowManager
 #endif
         }
 #endif /* RDK_WINDOW_MANAGER_VNC_SERVER */
+        gDrawInProgress.store(false, std::memory_order_release);
         return true;
     }
 
@@ -2710,6 +2715,14 @@ namespace RdkWindowManager
 
     bool CompositorController::setFireboltSurfaceVisibility(const std::string& client, int surfaceId, bool visible)
     {
+        if (gDrawInProgress.load(std::memory_order_acquire))
+        {
+            Logger::log(LogLevel::Debug,
+                        "setFireboltSurfaceVisibility ignored while draw is in progress: client '%s', surfaceId %d",
+                        client.c_str(), surfaceId);
+            return true;
+        }
+
         std::lock_guard<std::recursive_mutex> lock(gFireboltSurfaceMutex);
         CompositorListIterator it;
         if (getCompositorInfo(client, it))
