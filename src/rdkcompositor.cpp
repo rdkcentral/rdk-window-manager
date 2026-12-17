@@ -434,16 +434,29 @@ namespace RdkWindowManager
 
     void RdkCompositor::draw(bool &needsHolePunch, RdkWindowManagerRect& rect, bool drawOverlays)
     {
-        #ifndef RDK_WINDOW_MANAGER_ENABLE_HIDDEN_SUPPORT
-        if (!mVisible && !drawOverlays)
-        {
-            return;
-        }
-        #endif //!RDK_WINDOW_MANAGER_ENABLE_HIDDEN_SUPPORT
         if (!mRendererEnabled)
         {
             return;
         }
+        #ifndef RDK_WINDOW_MANAGER_ENABLE_HIDDEN_SUPPORT
+        if (!mVisible && !drawOverlays)
+        {
+            #ifdef RDK_WINDOW_MANAGER_ENABLE_HIDDEN_COMPOSITION
+            // Service pending client buffers without rendering the hidden scene.
+            bool hiddenHolePunch = false;
+            std::vector<WstRect> hiddenRects;
+            if (mWstContext == nullptr ||
+                !WstCompositorComposeEmbedded(mWstContext, 0, 0, mWidth, mHeight,
+                    mMatrix, mOpacity, WstHints_hidden, &hiddenHolePunch, hiddenRects))
+            {
+                Logger::log(LogLevel::Error, "failed to service hidden display %s: %s",
+                    mDisplayName.c_str(),
+                    mWstContext ? WstCompositorGetLastErrorDetail(mWstContext) : "null compositor");
+            }
+            #endif //RDK_WINDOW_MANAGER_ENABLE_HIDDEN_COMPOSITION
+            return;
+        }
+        #endif //!RDK_WINDOW_MANAGER_ENABLE_HIDDEN_SUPPORT
 
         if (mVirtualDisplayEnabled)
         {
