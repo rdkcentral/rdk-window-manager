@@ -34,6 +34,7 @@
 #include <sstream>
 #include <map>
 #include <ctime>
+#include <atomic>
 #include <mutex>
 #include <limits>
 #include <sys/types.h>
@@ -130,6 +131,8 @@ namespace RdkWindowManager
     CompositorList gDeletedCompositors;
     std::map<std::string, std::string> gClientAliasMap;
     std::mutex gClientAliasMapMutex;
+    std::recursive_mutex gFocusZorderMutex;
+    std::atomic<bool> gDrawInProgress{false};
 
     // Guards shared focus/notification tracking state (gFocusedCompositor,
     // gPendingKeyUpListeners, gNotificationClient, gNotificationSurfaceId,
@@ -704,12 +707,14 @@ namespace RdkWindowManager
 
     bool CompositorController::setFocus(const std::string& client)
     {
-        std::lock_guard<std::recursive_mutex> lock(gFireboltSurfaceMutex);
+        std::unique_lock<std::recursive_mutex> lock(gFocusZorderMutex);
         CompositorListIterator it;
         if (getCompositorInfo(client, it))
         {
+            const CompositorInfo targetCompositor = *it;
+            const CompositorInfo previousCompositor = gFocusedCompositor;
             std::string previousFocusedClient = !gFocusedCompositor.name.empty() ? gFocusedCompositor.name:"none";
-            Logger::log(LogLevel::Information,  "rdkwindowmanager_focus setFocus: the focused client is now %s.  previous: %s", it->name.c_str(), previousFocusedClient.c_str());
+            Logger::log(LogLevel::Information,  "rdkwindowmanager_focus setFocus: the focused client is now %s.  previous: %s", targetCompositor.name.c_str(), previousFocusedClient.c_str());
 
             bool isSameClient = false;
 	        if (previousFocusedClient == client)
@@ -717,21 +722,26 @@ namespace RdkWindowManager
                 isSameClient = true;		    
 	        }
 
-            if ((gFocusedCompositor.compositor) && (gFocusedCompositor.compositor->isKeyPressed()))
+            if ((previousCompositor.compositor) && (previousCompositor.compositor->isKeyPressed()))
             {
-                gPendingKeyUpListeners.push_back(gFocusedCompositor.compositor);
+                gPendingKeyUpListeners.push_back(previousCompositor.compositor);
             }
 
-            if (gFocusedCompositor.compositor && !isSameClient)
+            lock.unlock();
+            if (previousCompositor.compositor && !isSameClient)
             {
-                gFocusedCompositor.compositor->setFocused(false);
+                previousCompositor.compositor->setFocused(false);
             }
 
-            gFocusedCompositor = *it;
-            if (gFocusedCompositor.compositor && !isSameClient)
+            lock.lock();
+            gFocusedCompositor = targetCompositor;
+            const std::shared_ptr<RdkCompositor> targetCompositorPtr = gFocusedCompositor.compositor;
+            lock.unlock();
+            if (targetCompositorPtr && !isSameClient)
             {
-                 gFocusedCompositor.compositor->setFocused(true);
+                 targetCompositorPtr->setFocused(true);
             }
+            lock.lock();
             if (isSameClient)
 	    {
                 gPreviousActiveClient.clear();
@@ -1266,6 +1276,7 @@ namespace RdkWindowManager
 
     bool CompositorController::setZorder(const std::string& client, int32_t zorder)
     {
+        std::lock_guard<std::recursive_mutex> lock(gFocusZorderMutex);
         CompositorListIterator it;
         CompositorList* compositorInfoList = nullptr;
 
@@ -1663,6 +1674,7 @@ namespace RdkWindowManager
         CompositorInfo compositorInfo;
         compositorInfo.name = clientDisplayName;
         compositorInfo.compositor = std::make_shared<RdkCompositorNested>();
+        compositorInfo.compositor->setClientName(clientDisplayName);
         compositorInfo.capabilities = capabilities;
 
         uint32_t width = 0;
@@ -1741,6 +1753,8 @@ namespace RdkWindowManager
 
     bool CompositorController::draw()
     {
+        gDrawInProgress.store(true, std::memory_order_release);
+
         //first render deleted compositors to ensure there is no memory leak
         //mfnote: todo - come back and revisit this approach to prevent a memory leak
 
@@ -1851,6 +1865,7 @@ namespace RdkWindowManager
 #endif
         }
 #endif /* RDK_WINDOW_MANAGER_VNC_SERVER */
+        gDrawInProgress.store(false, std::memory_order_release);
         return true;
     }
 
@@ -1906,7 +1921,7 @@ namespace RdkWindowManager
         return true;
     }
 
-    bool CompositorController::onEvent(RdkCompositor* eventCompositor, const std::string& eventName)
+    bool CompositorController::onEvent(RdkCompositor* eventCompositor, const std::string& eventName, const std::string& clientName)
     {
         bool killClient = false;
         std::string clientToKill("");
@@ -1914,9 +1929,10 @@ namespace RdkWindowManager
         CompositorListIterator it;
         if (getCompositorInfo(eventCompositor, it))
         {
+            const std::string eventClientName = clientName.empty() ? it->name : clientName;
             for (int i=0; i< it->eventListeners.size(); i++)
             {
-                sendApplicationEvent(it->eventListeners[i], eventName, it->name);
+                sendApplicationEvent(it->eventListeners[i], eventName, eventClientName);
             }
             if (eventName.compare(RDK_WINDOW_MANAGER_EVENT_APPLICATION_DISCONNECTED) == 0)
             {
@@ -2699,6 +2715,14 @@ namespace RdkWindowManager
 
     bool CompositorController::setFireboltSurfaceVisibility(const std::string& client, int surfaceId, bool visible)
     {
+        if (gDrawInProgress.load(std::memory_order_acquire))
+        {
+            Logger::log(LogLevel::Debug,
+                        "setFireboltSurfaceVisibility ignored while draw is in progress: client '%s', surfaceId %d",
+                        client.c_str(), surfaceId);
+            return true;
+        }
+
         std::lock_guard<std::recursive_mutex> lock(gFireboltSurfaceMutex);
         CompositorListIterator it;
         if (getCompositorInfo(client, it))
@@ -2753,7 +2777,7 @@ namespace RdkWindowManager
             // If a Notification surface for the tracked notification client
             // is being hidden, clear the tracking and restore the previous
             // focused compositor directly.
-            if (!gNotificationClient.empty() && fs.surfaceType == SurfaceType::Notification && !visible && client == gNotificationClient && (gNotificationSurfaceId == surfaceId))
+            if (!gNotificationClient.empty() && ((fs.surfaceType == SurfaceType::Notification && !visible) || (fs.surfaceType == SurfaceType::Popup))  && client == gNotificationClient && (gNotificationSurfaceId == surfaceId))
             {
                 gNotificationClient.clear();
                 gNotificationSurfaceId = 0;
@@ -2874,6 +2898,8 @@ namespace RdkWindowManager
         if (getCompositorInfo(client, it))
         {
             bool result =it->compositor->enableDisplayRender(enable);
+            Logger::log(LogLevel::Information, "Display render %s for client %s",
+                enable ? "enabled" : "disabled", client.c_str());
             if (enable && it->isSuspended) //resuming from suspended
             {
                 //resetting Display size to original
