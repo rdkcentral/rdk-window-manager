@@ -794,12 +794,10 @@ namespace RdkWindowManager
 
         if (needsHolePunch)
         {
-/*
+
             uint32_t screenWidth, screenHeight;
             CompositorController::getScreenResolution(screenWidth, screenHeight);
-*/
             prepareHolePunchRects(std::move(rects), rect);
-/*
             glEnable(GL_SCISSOR_TEST);
             glClearColor(0.0f, 0.0f, 0.0f, 0.0f);
         	
@@ -809,7 +807,6 @@ namespace RdkWindowManager
         
             glClear(GL_COLOR_BUFFER_BIT);
             glDisable(GL_SCISSOR_TEST);
-*/
         }
     }
 
