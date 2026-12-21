@@ -1777,7 +1777,7 @@ namespace RdkWindowManager
         {
              if (!reverseIterator->compositor)
 	     {
-                 Logger::log(LogLevel::Error, "Skipping null compositor in deleted rendering pass: %s", reverseIterator->name.c_str());
+                 Logger::log(LogLevel::Error, "Skipping null compositor in active rendering pass: %s", reverseIterator->name.c_str());
                  continue;
              }
 
