@@ -826,7 +826,7 @@ namespace RdkWindowManager
             if (gKeyInterceptInfoMap.end() == gKeyInterceptInfoMap.find(keyCode))
             {
                 gKeyInterceptInfoMap[keyCode] = std::vector<KeyInterceptInfo>();
-                gKeyInterceptInfoMap[keyCode].push_back(info);
+                gKeyInterceptInfoMap[keyCode].push_back(std::move(info));
             }
             else
             {
@@ -843,7 +843,7 @@ namespace RdkWindowManager
                 }
                 if (false == isEntryAvailable)
                 {
-                    gKeyInterceptInfoMap[keyCode].push_back(info);
+                    gKeyInterceptInfoMap[keyCode].push_back(std::move(info));
                 }
             }
             return true;
@@ -1110,7 +1110,7 @@ namespace RdkWindowManager
             else
             {
                 GenerateKeyEvent event(client, code, modifiers, RdkWindowManager::seconds() + duration);
-                gGenerateKeyEvents.push_back(event);
+                gGenerateKeyEvents.push_back(std::move(event));
             }
             ret = true;
         }
@@ -1129,7 +1129,7 @@ namespace RdkWindowManager
                     else
                     {
                         GenerateKeyEvent event(client, code, modifiers, RdkWindowManager::seconds() + duration);
-                        gGenerateKeyEvents.push_back(event);
+                        gGenerateKeyEvents.push_back(std::move(event));
                     }
                     ret = true;
                 }
@@ -1157,13 +1157,13 @@ namespace RdkWindowManager
         for (const auto &client : gTopmostCompositorList)
         {
             std::string clientName = client.name;
-            clients.push_back(clientName);
+            clients.push_back(std::move(clientName));
         }
 
         for ( const auto &client : gCompositorList)
         {
             std::string clientName = client.name;
-            clients.push_back(clientName);
+            clients.push_back(std::move(clientName));
         }
         return true;
     }
@@ -2060,7 +2060,7 @@ namespace RdkWindowManager
         else
         {
             std::lock_guard<std::mutex> lock(gFireboltExtensionListenerMapMutex);
-            gfbExtensionEventListenerMap[fbExtensionName] = listener;
+            gfbExtensionEventListenerMap[fbExtensionName] = std::move(listener);
             Logger::log(LogLevel::Information,
                 "addFireboltExtensionListener: Listener is registered for fbExtensionName '%s'", fbExtensionName.c_str());
             success = true;
