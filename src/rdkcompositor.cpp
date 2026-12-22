@@ -794,7 +794,19 @@ namespace RdkWindowManager
 
         if (needsHolePunch)
         {
+
+            uint32_t screenWidth, screenHeight;
+            CompositorController::getScreenResolution(screenWidth, screenHeight);
             prepareHolePunchRects(std::move(rects), rect);
+            glEnable(GL_SCISSOR_TEST);
+            glClearColor(0.0f, 0.0f, 0.0f, 0.0f);
+        	
+            int scissorY = static_cast<int>(screenHeight) - static_cast<int>(rect.y) - static_cast<int>(rect.height);
+            glScissor(rect.x, scissorY,
+                      rect.width, rect.height);
+        
+            glClear(GL_COLOR_BUFFER_BIT);
+            glDisable(GL_SCISSOR_TEST);
         }
     }
 
