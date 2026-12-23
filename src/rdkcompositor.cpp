@@ -445,9 +445,10 @@ namespace RdkWindowManager
             // Service pending client buffers without rendering the hidden scene.
             bool hiddenHolePunch = false;
             std::vector<WstRect> hiddenRects;
+			const int hiddenHints = WstHints_noRotation | WstHints_applyTransform | WstHints_hidden;
             if (mWstContext == nullptr ||
                 !WstCompositorComposeEmbedded(mWstContext, 0, 0, mWidth, mHeight,
-                    mMatrix, mOpacity, WstHints_hidden, &hiddenHolePunch, hiddenRects))
+                    mMatrix, mOpacity, hiddenHints, &hiddenHolePunch, hiddenRects))
             {
                 Logger::log(LogLevel::Error, "failed to service hidden display %s: %s",
                     mDisplayName.c_str(),
