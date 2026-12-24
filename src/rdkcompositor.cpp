@@ -388,7 +388,7 @@ namespace RdkWindowManager
             if (enableRdkWindowManagerExtendedInput)
             {
                 std::string extensionInputPath = std::string(RDK_WINDOW_MANAGER_WESTEROS_PLUGIN_DIRECTORY) + "libwesteros_plugin_rdkwindowmanager_extended_input.so";
-                extensions.push_back(extensionInputPath);
+                extensions.push_back(std::move(extensionInputPath));
             }
 
             for (int i = 0; i < extensions.size(); ++i)
@@ -1370,7 +1370,7 @@ namespace RdkWindowManager
                     mainSurfaceInfo.surfaceId = *id;
                     mainSurfaceInfo.surfaceType = SurfaceType::Standard;
                     mainSurfaceInfo.westerosCompositor = westerosCompositor;
-                    mFireboltSurfaces.push_back(mainSurfaceInfo);
+                    mFireboltSurfaces.push_back(std::move(mainSurfaceInfo));
                 }
             }
         }
@@ -1418,7 +1418,7 @@ namespace RdkWindowManager
                 }
                 if (fireboltSurfaceIt == mFireboltSurfaces.end())
                 {
-                    mFireboltSurfaces.push_back(surfaceInfo);
+                    mFireboltSurfaces.push_back(std::move(surfaceInfo));
                 }
                 else
                 {
@@ -1563,7 +1563,7 @@ namespace RdkWindowManager
         }
         if (fireboltSurfaceIt == mFireboltSurfaces.end())
         {
-            mFireboltSurfaces.push_back(tempFireboltSurface);
+            mFireboltSurfaces.push_back(std::move(tempFireboltSurface));
         }
         else
         {
