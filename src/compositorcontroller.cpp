@@ -131,15 +131,15 @@ namespace RdkWindowManager
     std::map<std::string, std::string> gClientAliasMap;
     std::mutex gClientAliasMapMutex;
 
-    // Guards shared focus/notification tracking state (gFocusedCompositor,
-    // gPendingKeyUpListeners, gNotificationClient, gNotificationSurfaceId,
-    // gPreviousActiveClient, gPreviousFocusedCompositor) accessed from
-    // setFocus, setFireboltSurfaceVisibility, fireboltSurfaceDestroy, kill,
-    // createDisplay, getFocused, the key/pointer event handlers, and the
-    // key-intercept/listener removal paths, which can be invoked concurrently
-    // from different client threads. Recursive so that internal helpers
-    // (e.g. bubbleKey/interceptKey called from onKeyPress/onKeyRelease) can
-    // safely be locked directly without worrying about re-entrancy.
+    // Guards shared focus/notification/input tracking state (gFocusedCompositor,
+    // gPendingKeyUpListeners, gKeyInterceptInfoMap, gNotificationClient,
+    // gNotificationSurfaceId, gPreviousActiveClient, gPreviousFocusedCompositor).
+    // Every reader and writer must hold this lock: getFocused, setFocus, kill,
+    // createDisplay, setFireboltSurfaceVisibility, fireboltSurfaceDestroy,
+    // add/removeKeyIntercept, removeKeyListener, removeAll*, interceptKey,
+    // bubbleKey and the key/pointer event handlers. Recursive so that internal
+    // helpers (interceptKey/bubbleKey called from onKeyPress/onKeyRelease) can
+    // re-acquire it on the same thread.
     std::recursive_mutex gFireboltSurfaceMutex;
 
     static std::map<uint32_t, std::vector<KeyInterceptInfo>> gKeyInterceptInfoMap;
@@ -337,6 +337,7 @@ namespace RdkWindowManager
     bool interceptKey(uint32_t keycode, uint32_t flags, uint64_t metadata, bool isPressed)
     {
         bool ret = false;
+        std::lock_guard<std::recursive_mutex> lock(gFireboltSurfaceMutex);
 
 	Logger::log(Debug, "interceptKey called Keycode - %u, flags - %u, metadata -%llu, isPressed- %d", keycode, flags, metadata, isPressed);
         if (gKeyInterceptInfoMap.end() != gKeyInterceptInfoMap.find(keycode))
@@ -475,6 +476,7 @@ namespace RdkWindowManager
 
     void bubbleKey(uint32_t keycode, uint32_t flags, uint64_t metadata, bool isPressed)
     {
+        std::lock_guard<std::recursive_mutex> lock(gFireboltSurfaceMutex);
         std::vector<CompositorInfo>::iterator compositorIterator = gCompositorList.begin();
         std::string focusedCompositorName = gFocusedCompositor.name;
         #ifndef RDK_WINDOW_MANAGER_ENABLE_KEYBUBBING_TOP_MODE
@@ -750,6 +752,7 @@ namespace RdkWindowManager
 
     bool CompositorController::kill(const std::string& client)
     {
+        std::lock_guard<std::recursive_mutex> lock(gFireboltSurfaceMutex);
         CompositorListIterator it;
         CompositorList* compositorInfoList;
         if (getCompositorInfo(client, it, &compositorInfoList))
@@ -814,6 +817,7 @@ namespace RdkWindowManager
     bool CompositorController::addKeyIntercept(const std::string& client, const uint32_t& keyCode, const uint32_t& flags, const bool& focusOnly, const bool& propagate)
     {
         //Logger::log(LogLevel::Information,  "key intercept added " << keyCode << " flags " << flags << std::endl;
+        std::lock_guard<std::recursive_mutex> lock(gFireboltSurfaceMutex);
         CompositorListIterator it;
         if (getCompositorInfo(client, it))
         {
@@ -853,6 +857,7 @@ namespace RdkWindowManager
 
     bool CompositorController::removeKeyIntercept(const std::string& client, const uint32_t& keyCode, const uint32_t& flags)
     {
+        std::lock_guard<std::recursive_mutex> lock(gFireboltSurfaceMutex);
         if (keyCode == RDK_WINDOW_MANAGER_WILDCARD_KEY_CODE)
         {
             std::string clientDisplayName = standardizeName(client);
@@ -1007,6 +1012,7 @@ namespace RdkWindowManager
     {
         Logger::log(LogLevel::Information,  "key listener removed client: %s RDKWindowManager keyCode %d flags %d", client.c_str(), keyCode, flags);
 
+        std::lock_guard<std::recursive_mutex> lock(gFireboltSurfaceMutex);
         CompositorListIterator it;
         if (getCompositorInfo(client, it))
         {
@@ -1053,6 +1059,7 @@ namespace RdkWindowManager
 
     bool CompositorController::removeAllKeyIntercepts()
     {
+        std::lock_guard<std::recursive_mutex> lock(gFireboltSurfaceMutex);
         for (auto it = gKeyInterceptInfoMap.begin(); it != gKeyInterceptInfoMap.end(); ++it)
         {
             it->second.clear();
@@ -1063,6 +1070,7 @@ namespace RdkWindowManager
 
     bool CompositorController::removeAllKeyListeners()
     {
+        std::lock_guard<std::recursive_mutex> lock(gFireboltSurfaceMutex);
         for (auto it = gCompositorList.begin(); it != gCompositorList.end(); ++it)
         {
             for (auto keyListener = it->keyListenerInfo.begin(); keyListener != it->keyListenerInfo.end(); ++keyListener)
@@ -1536,17 +1544,20 @@ namespace RdkWindowManager
         gLastKeyRepeatTime = 0.0;
         bool isInterceptAvailable = false;
 
-        isInterceptAvailable = interceptKey(keycode, flags, metadata, true);
+        {
+            std::lock_guard<std::recursive_mutex> lock(gFireboltSurfaceMutex);
+            isInterceptAvailable = interceptKey(keycode, flags, metadata, true);
 
-        if (false == isInterceptAvailable && gFocusedCompositor.compositor)
-        {
-            gFocusedCompositor.compositor->onKeyPress(keycode, flags, metadata);
-            bubbleKey(keycode, flags, metadata, true);
-        }
-        else
-        {
-            std::string focusedClientName = !gFocusedCompositor.name.empty() ? gFocusedCompositor.name : "none";
-            Logger::log(LogLevel::Information,  "rdkwindowmanager_focus key intercepted: %d focused client: %s", isInterceptAvailable, focusedClientName.c_str());
+            if (false == isInterceptAvailable && gFocusedCompositor.compositor)
+            {
+                gFocusedCompositor.compositor->onKeyPress(keycode, flags, metadata);
+                bubbleKey(keycode, flags, metadata, true);
+            }
+            else
+            {
+                std::string focusedClientName = !gFocusedCompositor.name.empty() ? gFocusedCompositor.name : "none";
+                Logger::log(LogLevel::Information,  "rdkwindowmanager_focus key intercepted: %d focused client: %s", isInterceptAvailable, focusedClientName.c_str());
+            }
         }
         if (gRdkWindowManagerEventListener && physicalKeyPress)
         {
@@ -1570,21 +1581,24 @@ namespace RdkWindowManager
         gNextInactiveEventTime = gLastKeyEventTime + gInactivityIntervalInSeconds;
 
         bool isInterceptAvailable = false;
-        isInterceptAvailable = interceptKey(keycode, flags, metadata, false);
+        {
+            std::lock_guard<std::recursive_mutex> lock(gFireboltSurfaceMutex);
+            isInterceptAvailable = interceptKey(keycode, flags, metadata, false);
 
-        if (false == isInterceptAvailable)
-        {
-            if (gFocusedCompositor.compositor)
+            if (false == isInterceptAvailable)
             {
-                gFocusedCompositor.compositor->onKeyRelease(keycode, flags, metadata);
-                bubbleKey(keycode, flags, metadata, false);
+                if (gFocusedCompositor.compositor)
+                {
+                    gFocusedCompositor.compositor->onKeyRelease(keycode, flags, metadata);
+                    bubbleKey(keycode, flags, metadata, false);
+                }
             }
+            for ( const auto &compositor : gPendingKeyUpListeners )
+            {
+                compositor->onKeyRelease(keycode, flags, metadata);
+            }
+            gPendingKeyUpListeners.clear();
         }
-        for ( const auto &compositor : gPendingKeyUpListeners )
-        {
-            compositor->onKeyRelease(keycode, flags, metadata);
-        }
-        gPendingKeyUpListeners.clear();
 
         if (gRdkWindowManagerEventListener && physicalKeyPress)
         {
@@ -1602,9 +1616,14 @@ namespace RdkWindowManager
             gCursor->setPosition(x, y);
         }
 
-        if (gFocusedCompositor.compositor)
+        std::shared_ptr<RdkCompositor> focusedCompositor;
         {
-            gFocusedCompositor.compositor->onPointerMotion(x, y);
+            std::lock_guard<std::recursive_mutex> lock(gFireboltSurfaceMutex);
+            focusedCompositor = gFocusedCompositor.compositor;
+        }
+        if (focusedCompositor)
+        {
+            focusedCompositor->onPointerMotion(x, y);
         }
     }
 
@@ -1617,9 +1636,14 @@ namespace RdkWindowManager
             gCursor->setPosition(x, y);
         }
 
-        if (gFocusedCompositor.compositor)
+        std::shared_ptr<RdkCompositor> focusedCompositor;
         {
-            gFocusedCompositor.compositor->onPointerButtonPress(keyCode, x, y);
+            std::lock_guard<std::recursive_mutex> lock(gFireboltSurfaceMutex);
+            focusedCompositor = gFocusedCompositor.compositor;
+        }
+        if (focusedCompositor)
+        {
+            focusedCompositor->onPointerButtonPress(keyCode, x, y);
         }
     }
 
@@ -1632,9 +1656,14 @@ namespace RdkWindowManager
             gCursor->setPosition(x, y);
         }
 
-        if (gFocusedCompositor.compositor)
+        std::shared_ptr<RdkCompositor> focusedCompositor;
         {
-            gFocusedCompositor.compositor->onPointerButtonRelease(keyCode, x, y);
+            std::lock_guard<std::recursive_mutex> lock(gFireboltSurfaceMutex);
+            focusedCompositor = gFocusedCompositor.compositor;
+        }
+        if (focusedCompositor)
+        {
+            focusedCompositor->onPointerButtonRelease(keyCode, x, y);
         }
     }
 
@@ -1699,6 +1728,7 @@ namespace RdkWindowManager
 
         if (ret)
         {
+            std::lock_guard<std::recursive_mutex> lock(gFireboltSurfaceMutex);
             bool bNotifyFocusEvent = false;
             CompositorInfo prevFocusedCompositor = gFocusedCompositor;
 
