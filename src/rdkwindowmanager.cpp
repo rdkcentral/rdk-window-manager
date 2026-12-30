@@ -288,21 +288,21 @@ namespace RdkWindowManager
 
     void draw()
     {
-	static int splashDrawnCount = 0;
+        static int splashDrawnCount = 0;
         RdkWindowManager::EssosInstance::instance()->processEvents();
         uint32_t width = 0;
         uint32_t height = 0;
         RdkWindowManager::EssosInstance::instance()->resolution(width, height);
         glViewport( 0, 0, width, height );
-	if (splashDrawnCount < 5)
-	{
+        if (splashDrawnCount < 5)
+        {
             gClearAlpha = 0.0f;
             splashDrawnCount++;
-	}
-	else
-	{
+        }
+        else
+        {
             gClearAlpha = 1.0f;
-	}
+        }
         glClearColor(0.0f, 0.0f, 0.0f, gClearAlpha);
         glClear(GL_COLOR_BUFFER_BIT);
         const bool blendEnabled = (glIsEnabled(GL_BLEND) == GL_TRUE);
