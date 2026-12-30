@@ -288,22 +288,16 @@ namespace RdkWindowManager
 
     void draw()
     {
-	static bool splashDrawn = false;
 	static int splashDrawnCount = 0;
         RdkWindowManager::EssosInstance::instance()->processEvents();
         uint32_t width = 0;
         uint32_t height = 0;
         RdkWindowManager::EssosInstance::instance()->resolution(width, height);
         glViewport( 0, 0, width, height );
-	if (!splashDrawn || (splashDrawnCount < 5))
+	if (splashDrawnCount < 5)
 	{
-                gClearAlpha = 0.0f;
-                std::ifstream splashDoneFile("/tmp/.rdkwindowmanagerSplashDrawn");
-                if (splashDoneFile.good())
-                {
-                    splashDrawn = true;
-		}
-		splashDrawnCount++;
+            gClearAlpha = 0.0f;
+            splashDrawnCount++;
 	}
 	else
 	{
