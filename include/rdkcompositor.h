@@ -114,6 +114,7 @@ namespace RdkWindowManager
             bool getVirtualDisplayEnabled();
             void enableInputEvents(bool enable);
             bool getInputEventsEnabled() const;
+            void setClientName(const std::string& clientName);
             void setFocused(bool focused);
             bool convertToFireboltSurface(int surfaceId, SurfaceType surfaceType);
             bool setFireboltSurfaceZOrder(int surfaceId, int zOrder);
@@ -153,6 +154,7 @@ namespace RdkWindowManager
             void updateWaylandState();
             
             std::string mDisplayName;
+            std::string mClientName;
             WstCompositor *mWstContext;
             uint32_t mWidth;          // Westeros render resolution (natural)
             uint32_t mHeight;
