@@ -50,7 +50,11 @@ namespace RdkWindowManager
         //     fbo, screenWidth, screenHeight, boundsX, boundsY, boundsWidth, boundsHeight, fbo->width(), fbo->height());
 
         glUseProgram(mShaderProgram);
-        glEnable(GL_BLEND); //Enable Alpha Blending
+        const bool blendEnabled = (glIsEnabled(GL_BLEND) == GL_TRUE);
+        glBlendFunc(GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
+        if (!blendEnabled)
+            glEnable(GL_BLEND);
+
         glUniform1f(mAlphaLocation, alpha); // Set the alpha value
         glActiveTexture(GL_TEXTURE0);
         glBindTexture(GL_TEXTURE_2D, fbo->texture());
@@ -77,9 +81,9 @@ namespace RdkWindowManager
 
         if ((0 < cropWidth) || (0 < cropHeight))
         {
-            /* Convert crop cordinates to scale of 0 to 1 and map to UV cordinates */
-            float scaleX = CONVERT_GL_FLOAT_SCALE(boundsX, cropX, 0.f);
-            float scaleY = CONVERT_GL_FLOAT_SCALE(boundsY, cropY, 0.f);
+            /* Convert crop coordinates to UV [0,1] range relative to bounds size */
+            float scaleX = CONVERT_GL_FLOAT_SCALE(boundsWidth, cropX, 0.f);
+            float scaleY = CONVERT_GL_FLOAT_SCALE(boundsHeight, cropY, 0.f);
             float scaleWidth = CONVERT_GL_FLOAT_SCALE(boundsWidth, (cropX + cropWidth), 1.f);
             float scaleheight = CONVERT_GL_FLOAT_SCALE(boundsHeight, (cropY + cropHeight), 1.f);
 
@@ -101,6 +105,10 @@ namespace RdkWindowManager
         glDisableVertexAttribArray(mPositionLocation);
         glDisableVertexAttribArray(mUvLocation);
         glUseProgram(0);
+        if (!blendEnabled)
+        {
+            glDisable(GL_BLEND);
+        }
     }
 
     void FrameBufferRenderer::createShaderProgram()
