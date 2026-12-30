@@ -36,6 +36,7 @@
 #include <ctime>
 #include <atomic>
 #include <mutex>
+#include <thread>
 #include <limits>
 #include <sys/types.h>
 #include <sys/ipc.h>
@@ -166,6 +167,8 @@ namespace RdkWindowManager
     bool gShowSplashImage = false;
     uint32_t gSplashDisplayTimeInSeconds = 0;
     double gSplashStartTime = 0;
+    std::atomic<bool> gSplashDecodeFinished{false};
+    std::atomic<bool> gSplashDecodeSucceeded{false};
 #endif // RDK_WINDOW_MANAGER_ENABLE_SPLASH_SCREEN
 
     std::shared_ptr<Cursor> gCursor = nullptr;
@@ -1832,6 +1835,25 @@ namespace RdkWindowManager
         }
 
 #ifdef RDK_WINDOW_MANAGER_ENABLE_SPLASH_SCREEN
+        // The (potentially slow) file read + decode happened on a background
+        // thread kicked off from showSplashScreen(). Here we only do the fast,
+        // GL-only texture upload once that decode has completed, so draw()
+        // never blocks on file I/O either.
+        if (gSplashDecodeFinished.exchange(false))
+        {
+            if (gSplashDecodeSucceeded && gSplashImage != nullptr && gSplashImage->uploadDecodedTexture())
+            {
+                gShowSplashImage = true;
+                gSplashStartTime = RdkWindowManager::seconds();
+            }
+            else
+            {
+                Logger::log(LogLevel::Error, "showSplashScreen: failed to load splash image");
+                gSplashImage = nullptr;
+                gShowSplashImage = false;
+            }
+        }
+
         if (gShowSplashImage && gSplashImage != nullptr)
         {
             if (gSplashDisplayTimeInSeconds > 0)
@@ -1851,6 +1873,16 @@ namespace RdkWindowManager
             else
             {
                 gSplashImage->draw();
+            }
+            static bool marked = false;
+            if (!marked)
+            {
+                    std::ofstream output("/tmp/.rdkwindowmanagerSplashDrawn");
+                    if (output.good())
+                    {
+                        output.close();
+                        marked = true;
+                    }
             }
         }
 #endif // RDK_WINDOW_MANAGER_ENABLE_SPLASH_SCREEN
@@ -3014,44 +3046,58 @@ namespace RdkWindowManager
             return false;
         }
 
-        // Iterate the comma-separated list and pick the first path that exists
-        std::string selectedPath;
-        std::istringstream stream(splashEnv);
-        std::string token;
-        while (std::getline(stream, token, ','))
-        {
-            const size_t start = token.find_first_not_of(" \t");
-            const size_t end   = token.find_last_not_of(" \t");
-            if (start == std::string::npos)
-                continue;
-            token = token.substr(start, end - start + 1);
-            if (std::ifstream(token).good())
-            {
-                selectedPath = token;
-                Logger::log(LogLevel::Information, "showSplashScreen: using splash image: %s", selectedPath.c_str());
-                break;
-            }
-            Logger::log(LogLevel::Information, "showSplashScreen: skipping '%s' (not found)", token.c_str());
-        }
-
-        if (selectedPath.empty())
-        {
-            Logger::log(LogLevel::Warn, "showSplashScreen: no usable splash image found in RDKWINDOWMANAGER_SPLASH_IMAGE");
-            return false;
-        }
-
         gSplashImage = std::make_shared<RdkWindowManager::Image>();
-        gShowSplashImage = gSplashImage->loadLocalFile(selectedPath.c_str());
-        if (!gShowSplashImage)
-        {
-            Logger::log(LogLevel::Error, "showSplashScreen: failed to load image: %s", selectedPath.c_str());
-            gSplashImage = nullptr;
-            return false;
-        }
-
         gSplashDisplayTimeInSeconds = displayTimeInSeconds;
-        gSplashStartTime = RdkWindowManager::seconds();
-        Logger::log(LogLevel::Information, "showSplashScreen: showing '%s' for %u s", selectedPath.c_str(), displayTimeInSeconds);
+        gSplashDecodeFinished = false;
+        gSplashDecodeSucceeded = false;
+
+        // Everything that touches the filesystem -- locating a usable splash
+        // image among the comma-separated candidates and decoding it -- runs
+        // on a background thread. showSplashScreen() (called synchronously
+        // from initialize()) and draw() (which only uploads the already
+        // decoded pixels as a GL texture) therefore never block on file I/O.
+        std::shared_ptr<RdkWindowManager::Image> splashImage = gSplashImage;
+        std::string candidates(splashEnv);
+        std::thread([splashImage, candidates]()
+        {
+            std::string selectedPath;
+            std::istringstream stream(candidates);
+            std::string token;
+            while (std::getline(stream, token, ','))
+            {
+                const size_t start = token.find_first_not_of(" \t");
+                const size_t end   = token.find_last_not_of(" \t");
+                if (start == std::string::npos)
+                    continue;
+                token = token.substr(start, end - start + 1);
+                if (std::ifstream(token).good())
+                {
+                    selectedPath = token;
+                    Logger::log(LogLevel::Information, "showSplashScreen: using splash image: %s", selectedPath.c_str());
+                    break;
+                }
+                Logger::log(LogLevel::Information, "showSplashScreen: skipping '%s' (not found)", token.c_str());
+            }
+
+            bool success = false;
+            if (selectedPath.empty())
+            {
+                Logger::log(LogLevel::Warn, "showSplashScreen: no usable splash image found in RDKWINDOWMANAGER_SPLASH_IMAGE");
+            }
+            else
+            {
+                success = splashImage->decodeFile(selectedPath);
+                if (!success)
+                {
+                    Logger::log(LogLevel::Error, "showSplashScreen: failed to load image: %s", selectedPath.c_str());
+                }
+            }
+
+            gSplashDecodeSucceeded = success;
+            gSplashDecodeFinished = true;
+        }).detach();
+
+        Logger::log(LogLevel::Information, "showSplashScreen: decoding splash image in background for %u s", displayTimeInSeconds);
         return true;
 #else
         Logger::log(LogLevel::Warn, "showSplashScreen: splash screen support not compiled in");

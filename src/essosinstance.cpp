@@ -487,6 +487,22 @@ namespace RdkWindowManager
         }
     }
 
+    void EssosInstance::processEvents()
+    {
+        if (mEssosContext)
+        {
+            EssContextRunEventLoopOnce(mEssosContext);
+        }
+    }
+
+    void EssosInstance::presentFrame()
+    {
+        if (mEssosContext)
+        {
+            EssContextUpdateDisplay(mEssosContext);
+        }
+    }
+
     void EssosInstance::ignoreKeyInputs(bool ignore)
     {
         mKeyInputsIgnored = ignore;

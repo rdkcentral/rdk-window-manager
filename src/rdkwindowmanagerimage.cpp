@@ -101,6 +101,11 @@ namespace RdkWindowManager
             glDeleteTextures(1, &mTexture);
             mTexture = 0;
         }
+        if (mDecodedImageData != nullptr)
+        {
+            free(mDecodedImageData);
+            mDecodedImageData = nullptr;
+        }
         glDetachShader(mProgram, mFragmentShader);
         glDetachShader(mProgram, mVertexShader);
         glDeleteShader(mFragmentShader);
@@ -316,6 +321,94 @@ namespace RdkWindowManager
             free(image);
         }
         return success;
+    }
+
+    // Performs only the (potentially blocking) file read + decode step and stores
+    // the raw pixel buffer on this object. No GL calls are made here, so this is
+    // safe to call from a background thread that does not own the GL context.
+    // Call uploadDecodedTexture() on the GL/render thread afterwards to finish
+    // loading the image.
+    bool Image::decodeFile(const std::string& fileName)
+    {
+        bool success = false;
+        if (mFileName != fileName)
+        {
+            unsigned char *image = nullptr;
+            int32_t width = 0;
+            int32_t height = 0;
+            bool isPngImage = false, isBitMapImage = false;
+            if ((-1 != fileName.find(".bmp")) || (-1 != fileName.find(".BMP")))
+            {
+                isBitMapImage = true;
+                success = loadBmp(fileName, image, width, height);
+            }
+            else if (-1 != fileName.find(".png"))
+            {
+                success = loadPng(fileName, image, width, height);
+                isPngImage = true;
+            }
+            else
+            {
+                success = loadJpeg(fileName, image, width, height);
+            }
+
+            if (success)
+            {
+                if (mDecodedImageData != nullptr)
+                {
+                    free(mDecodedImageData);
+                }
+                mDecodedImageData = image;
+                mDecodedWidth = width;
+                mDecodedHeight = height;
+                mDecodedIsPngImage = isPngImage;
+                mDecodedIsBitMapImage = isBitMapImage;
+                mFileName = fileName;
+            }
+            else
+            {
+                free(image);
+            }
+        }
+        return success;
+    }
+
+    // Fast GL-only step: uploads the pixel buffer previously produced by
+    // decodeFile() as a texture. Must be called on the thread owning the GL
+    // context (the render/draw thread). Does not perform any file I/O.
+    bool Image::uploadDecodedTexture(uint32_t* imageWidth, uint32_t* imageHeight)
+    {
+        if (mDecodedImageData == nullptr)
+        {
+            return false;
+        }
+
+        if (mTexture != 0)
+        {
+            glDeleteTextures(1, &mTexture);
+            mTexture = 0;
+        }
+
+        if (imageWidth)
+            *imageWidth = mDecodedWidth;
+        if (imageHeight)
+            *imageHeight = mDecodedHeight;
+
+        glGenTextures(1, &mTexture);
+        glBindTexture(GL_TEXTURE_2D, mTexture);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_REPEAT);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_REPEAT);
+
+        glPixelStorei(GL_UNPACK_ALIGNMENT, 4);
+        glTexImage2D(GL_TEXTURE_2D, 0, (mDecodedIsPngImage||mDecodedIsBitMapImage)?GL_RGBA:GL_RGB,
+                    mDecodedWidth, mDecodedHeight, 0, (mDecodedIsPngImage||mDecodedIsBitMapImage)?GL_RGBA:GL_RGB,
+                    GL_UNSIGNED_BYTE, mDecodedImageData);
+
+        free(mDecodedImageData);
+        mDecodedImageData = nullptr;
+        return true;
     }
 
     void Image::bounds(int32_t& x, int32_t& y, int32_t& width, int32_t& height)
