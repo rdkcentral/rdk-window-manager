@@ -36,6 +36,8 @@ namespace RdkWindowManager
             void draw(RdkWindowManagerRect rect);
             void fileName(std::string& fileName);
             bool loadLocalFile(const std::string& fileName, uint32_t* imageWidth = nullptr, uint32_t* imageHeight = nullptr);
+            bool decodeFile(const std::string& fileName);
+            bool uploadDecodedTexture(uint32_t* imageWidth = nullptr, uint32_t* imageHeight = nullptr);
             void bounds(int32_t& x, int32_t& y, int32_t& width, int32_t& height);
             void setBounds(int32_t x, int32_t y, int32_t width, int32_t height);
             bool loadImageData(const char* imageData, int32_t imageSize);
@@ -59,5 +61,10 @@ namespace RdkWindowManager
             GLint mUvLocation; 
             GLint mTextureLocation;
             GLuint mTexture;
+            unsigned char* mDecodedImageData = nullptr;
+            int32_t mDecodedWidth = 0;
+            int32_t mDecodedHeight = 0;
+            bool mDecodedIsPngImage = false;
+            bool mDecodedIsBitMapImage = false;
     };
 }

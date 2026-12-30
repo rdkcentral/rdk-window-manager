@@ -55,10 +55,27 @@ bool gLowRamMemoryNotificationSent = false;
 bool gCriticallyLowRamMemoryNotificationSent = false;
 bool gForce720 = false;
 
+#ifdef RDK_WINDOW_MANAGER_ENABLE_SPLASH_SCREEN
+static bool gSplashMarkerPending = false;
+
+static void markSplashDisplayed()
+{
+    if (gSplashMarkerPending)
+    {
+        std::ofstream output(RDK_WINDOW_MANAGER_SPLASH_SCREEN_FILE_CHECK);
+        if (output.good())
+        {
+            output.close();
+            gSplashMarkerPending = false;
+        }
+    }
+}
+#endif
+
 #ifdef ENABLE_RDKWINDOWMANAGER_TRANSPARENT_BACKGROUND
-const float gClearAlpha = 0.0f;
+float gClearAlpha = 0.0f;
 #else
-const float gClearAlpha = 1.0f;
+float gClearAlpha = 1.0f;
 #endif
 
 namespace RdkWindowManager
@@ -218,9 +235,8 @@ namespace RdkWindowManager
                     }
                     if (CompositorController::showSplashScreen(splashTime))
                     {
-                        // Touch the marker file so we don't re-show the splash
-                        // on subsequent WPEFramework restarts within the same boot.
-                        std::ofstream output(RDK_WINDOW_MANAGER_SPLASH_SCREEN_FILE_CHECK);
+                        // Create the marker only after the first frame is presented.
+                        gSplashMarkerPending = true;
                     }
                 }
                 else
@@ -245,6 +261,7 @@ namespace RdkWindowManager
         gRdkWindowManagerIsRunning = true;
         while( gRdkWindowManagerIsRunning )
         {
+            RdkWindowManager::EssosInstance::instance()->processEvents();
             update();
             uint32_t width = 0;
             uint32_t height = 0;
@@ -256,7 +273,8 @@ namespace RdkWindowManager
             const double maxSleepTime = (1000 / gCurrentFramerate) * 1000;
             double startFrameTime = microseconds();
             RdkWindowManager::CompositorController::draw();
-            RdkWindowManager::EssosInstance::instance()->update();
+            RdkWindowManager::EssosInstance::instance()->presentFrame();
+            markSplashDisplayed();
 
             double frameTime = (int)microseconds() - (int)startFrameTime;
             int32_t sleepTimeInMs = gCurrentFramerate - frameTime;
@@ -270,11 +288,21 @@ namespace RdkWindowManager
 
     void draw()
     {
-        RdkWindowManager::EssosInstance::instance()->update();
+        static int splashDrawnCount = 0;
+        RdkWindowManager::EssosInstance::instance()->processEvents();
         uint32_t width = 0;
         uint32_t height = 0;
         RdkWindowManager::EssosInstance::instance()->resolution(width, height);
         glViewport( 0, 0, width, height );
+        if (splashDrawnCount < 5)
+        {
+            gClearAlpha = 0.0f;
+            splashDrawnCount++;
+        }
+        else
+        {
+            gClearAlpha = 1.0f;
+        }
         glClearColor(0.0f, 0.0f, 0.0f, gClearAlpha);
         glClear(GL_COLOR_BUFFER_BIT);
         const bool blendEnabled = (glIsEnabled(GL_BLEND) == GL_TRUE);
@@ -282,6 +310,8 @@ namespace RdkWindowManager
         if (!blendEnabled)
             glEnable(GL_BLEND);
         RdkWindowManager::CompositorController::draw();
+        RdkWindowManager::EssosInstance::instance()->presentFrame();
+        markSplashDisplayed();
     }
 
     void update()

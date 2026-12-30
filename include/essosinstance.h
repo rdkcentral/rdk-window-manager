@@ -41,6 +41,8 @@ namespace RdkWindowManager
             void onPointerButtonRelease(uint32_t keyCode, uint32_t x, uint32_t y);
             void onDisplaySizeChanged(uint32_t width, uint32_t height);
             void update();
+            void processEvents();
+            void presentFrame();
             void resolution(uint32_t &width, uint32_t &height);
             void setResolution(uint32_t width, uint32_t height);
             void setKeyRepeats(bool enable);
