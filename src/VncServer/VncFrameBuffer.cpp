@@ -100,12 +100,9 @@ namespace RdkWindowManager
         size_t size = (mWidth * mHeight * 4) + 8192; // Round up to page multiple
         size = ROUND_UP(size, 4096);
 
-        char memName[32];
-        sprintf(memName, "/vncbuffer-%08x", rand());
-
         Logger::log(LogLevel::Information, "In %s", __func__);
 
-        int memFd = RdkWindowManager::memfd_create(memName, MFD_CLOEXEC);
+        int memFd = RdkWindowManager::memfd_create("/vncframebuffer", MFD_CLOEXEC);
         if (memFd < 0)
         {
             Logger::log(LogLevel::Information, "%s: failed to create memfd for buffer (%d - %s)", __func__, errno, g_strerror(errno));

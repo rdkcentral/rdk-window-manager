@@ -87,11 +87,9 @@ VncBuffer::VncBuffer(size_t unalignedSize)
     , mHeadIndex(0)
     , mTailIndex(0)
 {
-    char memName[32];
-    sprintf(memName, "/vncbuffer-%08x", rand());
 
     // create a shared memory block of the correct buffer size
-    int memFd = RdkWindowManager::memfd_create(memName, MFD_CLOEXEC);
+    int memFd = RdkWindowManager::memfd_create("/vncbuffer", MFD_CLOEXEC);
     if (memFd < 0)
     {
         Logger::log(LogLevel::Error, "failed to create mmefd for buffer %d", errno);
