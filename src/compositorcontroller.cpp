@@ -1760,6 +1760,11 @@ namespace RdkWindowManager
 
         for (auto reverseIterator = gDeletedCompositors.rbegin(); reverseIterator != gDeletedCompositors.rend(); reverseIterator++)
         {
+	    if (!reverseIterator->compositor)
+	    {
+	        Logger::log(LogLevel::Error, "Skipping null compositor in deleted rendering pass: %s", reverseIterator->name.c_str());
+		continue;
+            }
             bool needsHolePunch = false;
             RdkWindowManagerRect rect;
             std::string compositorName = "unknown";
@@ -1784,6 +1789,13 @@ namespace RdkWindowManager
         // in ascending z-order (background → foreground).
         for (auto reverseIterator = gCompositorList.rbegin(); reverseIterator != gCompositorList.rend(); reverseIterator++)
         {
+             if (!reverseIterator->compositor)
+	     {
+                 Logger::log(LogLevel::Error, "Skipping null compositor in active rendering pass: %s", reverseIterator->name.c_str());
+                 continue;
+             }
+
+
             if (reverseIterator->zorder >= kOverlayZOrderThreshold)
                 continue;
             bool needsHolePunch = false;
@@ -1808,6 +1820,11 @@ namespace RdkWindowManager
         // z >= kOverlayZOrderThreshold) on top of the hole-punched frame.
         for (auto reverseIterator = gCompositorList.rbegin(); reverseIterator != gCompositorList.rend(); reverseIterator++)
         {
+            if (!reverseIterator->compositor)
+	    {
+	        Logger::log(LogLevel::Error, "Skipping null compositor in active rendering pass: %s", reverseIterator->name.c_str());
+		continue;
+	    }
             if (reverseIterator->zorder < kOverlayZOrderThreshold)
                 continue;
             bool needsHolePunch = false;
@@ -1817,6 +1834,11 @@ namespace RdkWindowManager
 
         for (auto reverseIterator = gCompositorList.rbegin(); reverseIterator != gCompositorList.rend(); reverseIterator++)
         {
+	    if (!reverseIterator->compositor)
+	    {
+	        Logger::log(LogLevel::Error, "Skipping null compositor in active rendering pass: %s", reverseIterator->name.c_str());
+		continue;
+	    }
             if (reverseIterator->compositor->hasOverlays())
             {
                 bool needsHolePunch = false;
